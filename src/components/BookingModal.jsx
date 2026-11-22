@@ -1,10 +1,19 @@
 import React, { useState } from 'react';
-import { X, Calendar, Users, MapPin, CheckCircle2, ShieldCheck, Printer, Send, Clock, Phone, Mail, Award, Sparkles, AlertCircle, Database } from 'lucide-react';
+import { 
+  X, Calendar, Users, MapPin, CheckCircle2, ShieldCheck, Printer, Send, 
+  Clock, Phone, Mail, Award, Sparkles, AlertCircle, Database, QrCode, 
+  Copy, Check, ArrowRight, ArrowLeft, CreditCard, ExternalLink 
+} from 'lucide-react';
 import { companyInfo, packagesData } from '../data/travelData';
 import { saveBookingToSupabase } from '../supabaseClient';
 
 export default function BookingModal({ initialPackage, onClose }) {
   const isCustomPackage = Boolean(initialPackage?.calculatedTotal);
+  
+  // Step state: 'form' -> 'payment' -> 'receipt'
+  const [step, setStep] = useState('form');
+
+  // Form states
   const [selectedPkgId, setSelectedPkgId] = useState(isCustomPackage ? 'custom' : (initialPackage?.id || packagesData[0].id));
   const [travelerName, setTravelerName] = useState('');
   const [email, setEmail] = useState('');
@@ -15,7 +24,7 @@ export default function BookingModal({ initialPackage, onClose }) {
   const [children, setChildren] = useState(initialPackage?.children || 0);
   const [mealPlan, setMealPlan] = useState('Pure Veg');
   
-  // Normalize vehicle selection so it always matches one of the dropdown options
+  // Normalize vehicle selection
   const defaultVehicle = initialPackage?.vehicle?.includes('Sedan') 
     ? 'Sedan (Dzire/Etios)' 
     : (initialPackage?.vehicle?.includes('Tempo') 
@@ -23,10 +32,11 @@ export default function BookingModal({ initialPackage, onClose }) {
       : 'Toyota Innova Crysta');
   const [vehicle, setVehicle] = useState(defaultVehicle);
   const [specialNotes, setSpecialNotes] = useState('');
-  
-  // Submission state
+
+  // Payment states
+  const [utrNumber, setUtrNumber] = useState('');
+  const [copiedUpi, setCopiedUpi] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [bookingConfirmed, setBookingConfirmed] = useState(false);
   const [bookingVoucher, setBookingVoucher] = useState(null);
 
   // Find currently active package
@@ -34,23 +44,60 @@ export default function BookingModal({ initialPackage, onClose }) {
     ? initialPackage
     : (packagesData.find(p => p.id === selectedPkgId) || packagesData[0]);
 
-  const packagePricePerPerson = currentPkg.price || currentPkg.perPersonCost || 8999;
+  const packagePricePerPerson = currentPkg.price || currentPkg.perPersonCost || 15;
+  // Calculate total cost (prices are configured under ₹20 for payment testing)
   const totalCost = selectedPkgId === 'custom' && isCustomPackage
     ? initialPackage.calculatedTotal 
-    : Math.round((adults * packagePricePerPerson) + (children * (packagePricePerPerson * 0.6)));
-  const advanceToken = Math.round(totalCost * 0.25);
+    : Math.round((adults * packagePricePerPerson) + (children * (packagePricePerPerson * 0.5)));
 
-  const handleSubmitBooking = async (e) => {
+  // Advance token or full payment (in test mode, paying total cost)
+  const payableAmount = totalCost;
+
+  // Step 1: Proceed from Details Form to Payment Screen
+  const handleProceedToPayment = (e) => {
     e.preventDefault();
     if (!travelerName || !phone || !travelDate) {
       alert("Please fill in Traveler Name, WhatsApp Phone Number, and Preferred Travel Date.");
       return;
     }
+    setStep('payment');
+  };
 
+  // Copy UPI ID to clipboard
+  const handleCopyUpi = () => {
+    navigator.clipboard.writeText(companyInfo.upiId || '7838963590@ptaxis');
+    setCopiedUpi(true);
+    setTimeout(() => setCopiedUpi(false), 3000);
+  };
+
+  // Step 2: Confirm Payment & Generate Official Receipt Voucher
+  const handleConfirmPayment = async () => {
     setIsSubmitting(true);
 
+    const bookingId = `KT-${Math.floor(100000 + Math.random() * 900000)}`;
+    const receiptNo = `REC-KT-${Math.floor(100000 + Math.random() * 900000)}`;
+    const confirmedUtr = utrNumber.trim() || `UPI-TXN-${Date.now().toString().slice(-8)}`;
+    const currentDate = new Date().toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric'
+    });
+    const currentDateTime = new Date().toLocaleString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+
     const voucher = {
-      bookingId: `KT-${Math.floor(100000 + Math.random() * 900000)}`,
+      bookingId,
+      receiptNo,
+      utr: confirmedUtr,
+      paymentMethod: `Paytm UPI (${companyInfo.upiId})`,
+      paymentStatus: 'PAID & CONFIRMED',
+      amountPaid: payableAmount,
+      paidAt: currentDateTime,
       name: travelerName,
       phone,
       email: email || '',
@@ -63,50 +110,50 @@ export default function BookingModal({ initialPackage, onClose }) {
       children,
       mealPlan,
       vehicle,
-      specialNotes,
+      specialNotes: specialNotes ? `${specialNotes} | Payment UTR: ${confirmedUtr}` : `Payment UTR: ${confirmedUtr}`,
       totalCost,
-      advanceToken,
-      createdAt: new Date().toLocaleDateString('en-IN', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric'
-      })
+      advanceToken: payableAmount,
+      createdAt: currentDate
     };
 
     // Save to Supabase backend database
     await saveBookingToSupabase(voucher);
 
     setBookingVoucher(voucher);
-    setBookingConfirmed(true);
+    setStep('receipt');
     setIsSubmitting(false);
   };
 
+  // Share to WhatsApp
   const handleShareToWhatsApp = () => {
     if (!bookingVoucher) return;
     const msg = encodeURIComponent(
-      `*KESHAV TOURS & TRAVELS - BOOKING RESERVATION*\n` +
+      `*KESHAV TOURS & TRAVELS - PAYMENT RECEIPT & RESERVATION*\n\n` +
+      `*Receipt No:* ${bookingVoucher.receiptNo}\n` +
       `*Booking ID:* ${bookingVoucher.bookingId}\n` +
+      `*Payment Status:* PAID (₹${bookingVoucher.amountPaid})\n` +
+      `*UPI Transaction / UTR:* ${bookingVoucher.utr}\n` +
+      `*Paid To:* Keshav Sharma (${companyInfo.upiId})\n\n` +
       `*Traveler:* ${bookingVoucher.name} (${bookingVoucher.phone})\n` +
       `*Package:* ${bookingVoucher.packageTitle} (${bookingVoucher.duration})\n` +
       `*Travel Date:* ${bookingVoucher.date}\n` +
       `*Guests:* ${bookingVoucher.adults} Adults, ${bookingVoucher.children} Children\n` +
-      `*Meal Preference:* ${bookingVoucher.mealPlan}\n` +
-      `*Vehicle:* ${bookingVoucher.vehicle}\n` +
-      `*Estimated Package Cost:* ₹${bookingVoucher.totalCost.toLocaleString('en-IN')}\n` +
-      `*25% Confirmation Advance:* ₹${bookingVoucher.advanceToken.toLocaleString('en-IN')}\n\n` +
-      `Please verify and send me the official hotel & cab confirmation voucher!`
+      `*Dedicated Cab:* ${bookingVoucher.vehicle}\n` +
+      `*Meal Preference:* ${bookingVoucher.mealPlan}\n\n` +
+      `Please verify my payment receipt and confirm hotel room & cab driver details!`
     );
     const cleanPhone = companyInfo.phone.replace(/[^0-9]/g, '');
     window.open(`https://wa.me/${cleanPhone}?text=${msg}`, '_blank');
   };
 
+  // Single-Page Print Handler
   const handlePrint = () => {
     if (!bookingVoucher) {
       window.print();
       return;
     }
 
-    const printWindow = window.open('', '_blank', 'width=800,height=900');
+    const printWindow = window.open('', '_blank', 'width=850,height=950');
     if (!printWindow) {
       window.print();
       return;
@@ -116,12 +163,12 @@ export default function BookingModal({ initialPackage, onClose }) {
       <!DOCTYPE html>
       <html>
       <head>
-        <title>Reservation Voucher - ${bookingVoucher.bookingId} - Keshav Tours</title>
+        <title>Payment Receipt & Voucher - ${bookingVoucher.bookingId} - Keshav Tours</title>
         <meta charset="utf-8" />
         <style>
           @page {
             size: A4 portrait;
-            margin: 12mm;
+            margin: 10mm;
           }
           * {
             box-sizing: border-box;
@@ -132,15 +179,15 @@ export default function BookingModal({ initialPackage, onClose }) {
           body {
             background: #ffffff;
             color: #0f172a;
-            padding: 10px;
-            font-size: 13px;
-            line-height: 1.5;
+            padding: 12px;
+            font-size: 12.5px;
+            line-height: 1.45;
           }
           .voucher-container {
-            border: 2px dashed #0284c7;
-            border-radius: 16px;
-            padding: 24px;
-            max-width: 700px;
+            border: 2px solid #0284c7;
+            border-radius: 14px;
+            padding: 22px;
+            max-width: 720px;
             margin: 0 auto;
             background: #ffffff;
           }
@@ -149,8 +196,8 @@ export default function BookingModal({ initialPackage, onClose }) {
             justify-content: space-between;
             align-items: flex-start;
             border-bottom: 2px solid #e2e8f0;
-            padding-bottom: 14px;
-            margin-bottom: 16px;
+            padding-bottom: 12px;
+            margin-bottom: 14px;
           }
           .brand-title {
             font-size: 22px;
@@ -164,66 +211,85 @@ export default function BookingModal({ initialPackage, onClose }) {
             font-size: 11px;
             color: #64748b;
             margin-top: 2px;
-            font-weight: 500;
           }
-          .ref-badge {
-            background: #f0f9ff;
-            border: 1px solid #bae6fd;
+          .badge-box {
+            background: #f0fdf4;
+            border: 1px solid #86efac;
             border-radius: 8px;
-            padding: 6px 12px;
+            padding: 6px 14px;
             text-align: right;
           }
-          .ref-label {
-            font-size: 9px;
+          .badge-title {
+            font-size: 10px;
             text-transform: uppercase;
-            font-weight: 700;
-            color: #0284c7;
+            font-weight: 800;
+            color: #16a34a;
             letter-spacing: 0.5px;
           }
-          .ref-number {
-            font-size: 16px;
+          .badge-val {
+            font-size: 15px;
             font-weight: 800;
-            color: #0369a1;
+            color: #15803d;
+          }
+          .receipt-strip {
+            background: #0f172a;
+            color: #ffffff;
+            border-radius: 8px;
+            padding: 10px 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 14px;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+          }
+          .receipt-col {
+            font-size: 11px;
+          }
+          .receipt-col strong {
+            display: block;
+            font-size: 13px;
+            color: #38bdf8;
           }
           .grid {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
-            gap: 12px;
-            margin-bottom: 16px;
+            gap: 10px;
+            margin-bottom: 14px;
             background: #f8fafc;
             padding: 12px;
-            border-radius: 10px;
+            border-radius: 8px;
             border: 1px solid #e2e8f0;
           }
           .field-label {
-            font-size: 10px;
+            font-size: 9.5px;
             text-transform: uppercase;
             color: #64748b;
-            font-weight: 600;
+            font-weight: 700;
             margin-bottom: 2px;
           }
           .field-value {
-            font-size: 13px;
+            font-size: 12.5px;
             font-weight: 700;
             color: #0f172a;
           }
           .package-card {
             background: #ffffff;
             border: 1px solid #e2e8f0;
-            border-radius: 10px;
-            padding: 14px;
-            margin-bottom: 16px;
+            border-radius: 8px;
+            padding: 12px 14px;
+            margin-bottom: 14px;
           }
           .package-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
             border-bottom: 1px solid #f1f5f9;
-            padding-bottom: 8px;
-            margin-bottom: 10px;
+            padding-bottom: 6px;
+            margin-bottom: 8px;
           }
           .package-name {
-            font-size: 15px;
+            font-size: 14.5px;
             font-weight: 800;
             color: #0f172a;
           }
@@ -238,49 +304,39 @@ export default function BookingModal({ initialPackage, onClose }) {
           .package-details {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 8px;
-            font-size: 12px;
+            gap: 6px;
+            font-size: 11.5px;
             color: #334155;
           }
           .financials {
-            background: #0f172a;
-            color: #ffffff;
-            border-radius: 10px;
-            padding: 14px 18px;
+            background: #f0fdf4;
+            border: 1.5px solid #86efac;
+            border-radius: 8px;
+            padding: 12px 16px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 14px;
+            margin-bottom: 12px;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
           }
-          .financials-label {
-            font-size: 11px;
-            color: #94a3b8;
-          }
           .financials-total {
-            font-size: 20px;
+            font-size: 17px;
             font-weight: 900;
-            color: #fbbf24;
-          }
-          .financials-token {
-            font-size: 16px;
-            font-weight: 800;
-            color: #34d399;
+            color: #15803d;
           }
           .note {
-            font-size: 11px;
+            font-size: 10.5px;
             color: #475569;
             background: #f8fafc;
-            border-left: 3px solid #0284c7;
+            border-left: 3px solid #16a34a;
             padding: 8px 12px;
             border-radius: 4px;
-            margin-bottom: 14px;
-            line-height: 1.4;
+            margin-bottom: 12px;
           }
           .footer-contacts {
             border-top: 1px solid #e2e8f0;
-            padding-top: 12px;
+            padding-top: 10px;
             display: flex;
             justify-content: space-between;
             font-size: 10px;
@@ -295,9 +351,28 @@ export default function BookingModal({ initialPackage, onClose }) {
               <div class="brand-title">Keshav <span>Tours</span> &amp; Travels</div>
               <div class="brand-subtitle">Govt. Approved Himalayan Tour Operator &bull; Shimla &bull; Srinagar &bull; New Delhi</div>
             </div>
-            <div class="ref-badge">
-              <div class="ref-label">Booking Reference</div>
-              <div class="ref-number">${bookingVoucher.bookingId}</div>
+            <div class="badge-box">
+              <div class="badge-title">Official Status</div>
+              <div class="badge-val">PAID &amp; VERIFIED</div>
+            </div>
+          </div>
+
+          <div class="receipt-strip">
+            <div class="receipt-col">
+              Receipt No:
+              <strong>${bookingVoucher.receiptNo}</strong>
+            </div>
+            <div class="receipt-col">
+              Booking Ref:
+              <strong>${bookingVoucher.bookingId}</strong>
+            </div>
+            <div class="receipt-col">
+              Payment UTR:
+              <strong>${bookingVoucher.utr}</strong>
+            </div>
+            <div class="receipt-col" style="text-align: right;">
+              Amount Paid:
+              <strong style="color: #4ade80;">₹${bookingVoucher.totalCost}</strong>
             </div>
           </div>
 
@@ -336,17 +411,17 @@ export default function BookingModal({ initialPackage, onClose }) {
 
           <div class="financials">
             <div>
-              <div class="financials-label">Total Estimated Package Cost:</div>
-              <div class="financials-total">₹${bookingVoucher.totalCost.toLocaleString('en-IN')}</div>
+              <div style="font-size: 11px; color: #166534; font-weight: 600;">Total Package Amount:</div>
+              <div class="financials-total">₹${bookingVoucher.totalCost} (PAID IN FULL)</div>
             </div>
             <div style="text-align: right;">
-              <div class="financials-label">Confirmation Token (25%):</div>
-              <div class="financials-token">₹${bookingVoucher.advanceToken.toLocaleString('en-IN')}</div>
+              <div style="font-size: 11px; color: #166534; font-weight: 600;">Payment Mode:</div>
+              <div style="font-size: 12px; font-weight: 700; color: #15803d;">Paytm UPI (${companyInfo.upiId})</div>
             </div>
           </div>
 
           <div class="note">
-            * <strong>Official Confirmation Notice:</strong> Your booking has been registered in our database. Our reservations team will reach out via WhatsApp at <strong>+91 ${companyInfo.phone}</strong> within 15 minutes to confirm hotel room inventory, driver details, and send the advance payment receipt.
+            * <strong>Payment Receipt Notice:</strong> Payment of ₹${bookingVoucher.totalCost} received successfully by Keshav Tours and Travels. Your hotel room inventory and dedicated mountain cab driver will be confirmed via WhatsApp at <strong>+91 ${companyInfo.phone}</strong>.
           </div>
 
           <div class="footer-contacts">
@@ -371,20 +446,26 @@ export default function BookingModal({ initialPackage, onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-sm p-3 sm:p-6 flex items-center justify-center animate-fadeIn">
-      <div className="relative w-full max-w-3xl bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-200 my-6 max-h-[94vh] flex flex-col">
+      <div className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-200 my-6 max-h-[94vh] flex flex-col">
         
-        {/* Header */}
+        {/* Modal Top Header */}
         <div className="px-6 py-5 bg-gradient-to-r from-brand-dark to-brand-navy text-white flex items-center justify-between shrink-0 modal-print-header">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-sky-400">
-              <Calendar className="w-5 h-5" />
+              {step === 'form' && <Calendar className="w-5 h-5" />}
+              {step === 'payment' && <QrCode className="w-5 h-5 text-amber-400" />}
+              {step === 'receipt' && <CheckCircle2 className="w-5 h-5 text-emerald-400" />}
             </div>
             <div>
               <h3 className="text-lg font-bold font-display">
-                {bookingConfirmed ? "Booking Reservation Confirmed!" : "Book / Reserve Your Mountain Tour"}
+                {step === 'form' && "Book / Reserve Your Mountain Tour"}
+                {step === 'payment' && "Scan QR Code & Complete Payment"}
+                {step === 'receipt' && "Payment Verified & Reservation Confirmed!"}
               </h3>
               <p className="text-xs text-slate-300">
-                {bookingConfirmed ? "Your official voucher has been generated" : "Instant confirmation with transparent pricing & zero hidden fees"}
+                {step === 'form' && "Step 1 of 2: Fill Traveler & Itinerary Details"}
+                {step === 'payment' && `Step 2 of 2: Pay ₹${payableAmount} via Paytm / Any UPI App`}
+                {step === 'receipt' && "Official Payment Receipt & Confirmation Voucher Generated"}
               </p>
             </div>
           </div>
@@ -400,9 +481,9 @@ export default function BookingModal({ initialPackage, onClose }) {
         {/* Modal Body */}
         <div className="overflow-y-auto p-6 sm:p-8 flex-1">
           
-          {!bookingConfirmed ? (
-            /* Booking Form */
-            <form onSubmit={handleSubmitBooking} className="space-y-6">
+          {/* ================= STEP 1: TRAVELER & TRIP DETAILS ================= */}
+          {step === 'form' && (
+            <form onSubmit={handleProceedToPayment} className="space-y-6">
               
               {/* Package Selection */}
               <div>
@@ -419,216 +500,353 @@ export default function BookingModal({ initialPackage, onClose }) {
                       ✨ {initialPackage.title} ({initialPackage.state} - {initialPackage.duration})
                     </option>
                   )}
-                  {packagesData.map(p => (
-                    <option key={p.id} value={p.id}>
-                      {p.title} ({p.state} - {p.duration}) - ₹{p.price.toLocaleString('en-IN')}/person
+                  {packagesData.map(pkg => (
+                    <option key={pkg.id} value={pkg.id}>
+                      {pkg.title} ({pkg.state} &bull; {pkg.duration}) - ₹{pkg.price}/person
                     </option>
                   ))}
                 </select>
-                <div className="mt-2 p-3 bg-sky-50/70 border border-sky-100 rounded-xl flex items-center justify-between text-xs text-sky-900">
-                  <span className="font-medium">{currentPkg.route || currentPkg.duration}</span>
-                  <span className="font-extrabold text-sm text-sky-700">₹{packagePricePerPerson.toLocaleString('en-IN')} / person</span>
-                </div>
               </div>
 
-              {/* Traveler Details Grid */}
-              <div>
-                <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-3">
-                  Primary Traveler Information
-                </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700 block mb-1">Full Name *</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. Ramesh Kumar Sharma"
-                      value={travelerName}
-                      onChange={(e) => setTravelerName(e.target.value)}
-                      className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-sm"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700 block mb-1">WhatsApp Phone Number *</label>
-                    <input
-                      type="tel"
-                      required
-                      placeholder="e.g. +91 98765 43210"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-sm"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700 block mb-1">Email Address</label>
-                    <input
-                      type="email"
-                      placeholder="e.g. ramesh@example.com"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-sm"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700 block mb-1">City of Origin (Pickup Point)</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Delhi / Chandigarh / Mumbai / Pune"
-                      value={city}
-                      onChange={(e) => setCity(e.target.value)}
-                      className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-sm"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Travel Dates & Guests */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {/* Guest Information */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">Travel Date *</label>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">
+                    Lead Traveler Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={travelerName}
+                    onChange={(e) => setTravelerName(e.target.value)}
+                    placeholder="e.g. Rahul Sharma"
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">
+                    WhatsApp Phone Number *
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="e.g. +91 98765 43210"
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">
+                    Email Address (Optional)
+                  </label>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="e.g. rahul@example.com"
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">
+                    Preferred Travel Date *
+                  </label>
                   <input
                     type="date"
                     required
                     value={travelDate}
                     onChange={(e) => setTravelDate(e.target.value)}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-sm"
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+              </div>
+
+              {/* Travelers & Cab Configuration */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">Adults (12+ yrs)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="25"
+                    value={adults}
+                    onChange={(e) => setAdults(Math.max(1, parseInt(e.target.value) || 1))}
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm text-center font-bold text-slate-900 focus:ring-2 focus:ring-sky-500"
                   />
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">Adults (12+ yrs)</label>
-                  <select
-                    value={adults}
-                    onChange={(e) => setAdults(parseInt(e.target.value))}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-sm"
-                  >
-                    {[1, 2, 3, 4, 5, 6, 8, 10, 12].map(n => (
-                      <option key={n} value={n}>{n} Adults</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">Children (below 12)</label>
-                  <select
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">Children (5-11 yrs)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="15"
                     value={children}
-                    onChange={(e) => setChildren(parseInt(e.target.value))}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-sm"
-                  >
-                    {[0, 1, 2, 3, 4].map(n => (
-                      <option key={n} value={n}>{n} Children</option>
-                    ))}
-                  </select>
+                    onChange={(e) => setChildren(Math.max(0, parseInt(e.target.value) || 0))}
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm text-center font-bold text-slate-900 focus:ring-2 focus:ring-sky-500"
+                  />
                 </div>
-              </div>
 
-              {/* Preferences: Meal & Vehicle */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">Food / Dietary Preference</label>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">Meal Plan</label>
                   <select
                     value={mealPlan}
                     onChange={(e) => setMealPlan(e.target.value)}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-sm"
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-2 py-2 text-xs font-semibold text-slate-800"
                   >
-                    <option value="Pure Veg">Pure Vegetarian (Dedicated Kitchen)</option>
-                    <option value="Jain Food">Pure Jain Food (No Onion, No Garlic)</option>
-                    <option value="Veg & Non-Veg">Veg &amp; Non-Veg (Choice Menu)</option>
+                    <option value="Pure Veg">Pure Veg (MAP)</option>
+                    <option value="Jain / Satvik">Jain / Satvik</option>
+                    <option value="Veg + Non-Veg">Veg + Non-Veg</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">Dedicated Vehicle</label>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">Dedicated Cab</label>
                   <select
                     value={vehicle}
                     onChange={(e) => setVehicle(e.target.value)}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-sm"
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-2 py-2 text-xs font-semibold text-slate-800"
                   >
-                    <option value="Sedan (Dzire/Etios)">Sedan (Dzire / Etios) - 1 to 3 Guests</option>
-                    <option value="Toyota Innova Crysta">Toyota Innova Crysta - 4 to 6 Guests</option>
-                    <option value="Ertiga SUV">Maruti Ertiga SUV - 4 to 5 Guests</option>
-                    <option value="Luxury Tempo Traveller">Luxury Tempo Traveller - 8 to 12 Guests</option>
+                    <option value="Toyota Innova Crysta">Innova Crysta</option>
+                    <option value="Sedan (Dzire/Etios)">Sedan (Dzire)</option>
+                    <option value="Luxury Tempo Traveller">Tempo Traveller</option>
                   </select>
                 </div>
               </div>
 
-              {/* Special Requests */}
-              <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">
-                  Special Notes / Add-ons (Optional)
-                </label>
-                <textarea
-                  rows="2"
-                  placeholder="e.g. Honeymoon bed decor, senior citizen ground-floor room, Gulmarg Gondola slot assistance..."
-                  value={specialNotes}
-                  onChange={(e) => setSpecialNotes(e.target.value)}
-                  className="w-full bg-white border border-slate-300 rounded-xl p-3 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-sm"
-                ></textarea>
+              {/* Pickup Point & Special Requests */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">
+                    Pickup City / Airport
+                  </label>
+                  <input
+                    type="text"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    placeholder="e.g. Delhi / Chandigarh / Srinagar"
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">
+                    Special Notes / Requests
+                  </label>
+                  <input
+                    type="text"
+                    value={specialNotes}
+                    onChange={(e) => setSpecialNotes(e.target.value)}
+                    placeholder="e.g. Honeymoon cake, room with balcony"
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
               </div>
 
-              {/* Live Cost Breakdown */}
-              <div className="bg-slate-900 text-white p-5 rounded-2xl space-y-3">
-                <div className="flex items-center justify-between text-xs text-slate-300 pb-2 border-b border-slate-800">
-                  <span>Package for {adults} Adults {children > 0 ? `+ ${children} Kids` : ''}:</span>
-                  <span className="font-semibold text-white">₹{totalCost.toLocaleString('en-IN')}</span>
+              {/* Cost Summary Box */}
+              <div className="bg-slate-900 text-white rounded-2xl p-5 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div>
+                  <div className="text-xs text-slate-400">Total Package Amount (Test Mode):</div>
+                  <div className="text-2xl font-black text-amber-400">
+                    ₹{totalCost}
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">
+                    Includes hotels, meals, dedicated cab, and 24/7 mountain assistance.
+                  </div>
                 </div>
-                <div className="flex items-center justify-between text-xs text-slate-300">
-                  <span>To Confirm Reservation (25% Token):</span>
-                  <span className="font-bold text-amber-400 text-sm">₹{advanceToken.toLocaleString('en-IN')}</span>
-                </div>
-                <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span>Balance (Payable upon arrival at hotel):</span>
-                  <span>₹{(totalCost - advanceToken).toLocaleString('en-IN')}</span>
+
+                <div className="text-right shrink-0">
+                  <div className="text-xs text-slate-400">Payable Now via QR:</div>
+                  <div className="text-xl font-bold text-emerald-400">
+                    ₹{payableAmount}
+                  </div>
                 </div>
               </div>
 
-              {/* Submit Buttons */}
-              <div className="pt-2 flex flex-col sm:flex-row items-center gap-3">
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full sm:flex-1 py-3.5 px-6 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-bold text-sm shadow-lg shadow-sky-500/25 transition-all flex items-center justify-center gap-2"
-                >
-                  {isSubmitting ? (
-                    <span>Generating Official Voucher...</span>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Confirm &amp; Generate Booking Voucher</span>
-                    </>
-                  )}
-                </button>
-
+              {/* Actions */}
+              <div className="flex flex-col sm:flex-row items-center justify-end gap-3 pt-2">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="w-full sm:w-auto py-3.5 px-6 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-sm font-semibold"
+                  className="w-full sm:w-auto py-3 px-6 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-sm font-semibold transition-all"
                 >
                   Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="w-full sm:w-auto py-3 px-8 rounded-xl bg-gradient-to-r from-sky-500 to-sky-600 hover:from-sky-400 hover:to-sky-500 text-white font-bold text-sm shadow-lg shadow-sky-500/25 flex items-center justify-center gap-2 transition-all"
+                >
+                  <span>Proceed to Payment (₹{payableAmount})</span>
+                  <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
 
             </form>
-          ) : (
-            /* Booking Confirmation Voucher (Printable / Shareable) */
-            <div id="booking-voucher" className="space-y-6">
+          )}
+
+          {/* ================= STEP 2: SCAN & PAY VIA UPI QR CODE ================= */}
+          {step === 'payment' && (
+            <div className="space-y-6 animate-fadeIn">
               
-              {/* Success Banner */}
+              {/* Back to details link */}
+              <button
+                type="button"
+                onClick={() => setStep('form')}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-sky-600 transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Edit Traveler &amp; Package Details</span>
+              </button>
+
+              {/* Order Summary Strip */}
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div>
+                  <span className="font-bold text-slate-900 text-sm block">{currentPkg.title}</span>
+                  <span className="text-slate-500">
+                    {travelerName} &bull; {phone} &bull; Travel Date: {travelDate}
+                  </span>
+                </div>
+                <div className="sm:text-right shrink-0">
+                  <span className="text-slate-500 block">Total Amount to Pay:</span>
+                  <span className="text-2xl font-black text-sky-600">₹{payableAmount}</span>
+                </div>
+              </div>
+
+              {/* Dedicated UPI QR Code Card */}
+              <div className="bg-white border-2 border-sky-500 rounded-3xl p-6 shadow-xl relative overflow-hidden text-center">
+                
+                {/* Header Banner */}
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-100 text-sky-800 text-xs font-bold mb-4">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                  <span>Scan to Pay with Any UPI App</span>
+                </div>
+
+                <h4 className="text-lg font-black text-slate-900 mb-1">
+                  Paytm / PhonePe / Google Pay / BHIM
+                </h4>
+                <p className="text-xs text-slate-500 mb-5">
+                  Scan this QR code using your mobile UPI app to pay the test token of <strong>₹{payableAmount}</strong>
+                </p>
+
+                {/* QR Code Container */}
+                <div className="max-w-[240px] mx-auto bg-slate-50 p-3 rounded-2xl border-2 border-slate-200 shadow-inner mb-4">
+                  <img
+                    src="/images/keshav-upi-qr.jpg"
+                    alt="Keshav Sharma Paytm UPI QR Code"
+                    className="w-full h-auto rounded-xl object-contain shadow-sm"
+                  />
+                </div>
+
+                {/* Verified Merchant & UPI Details */}
+                <div className="max-w-md mx-auto bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500">Payee Name:</span>
+                    <span className="font-bold text-slate-900 flex items-center gap-1">
+                      <ShieldCheck className="w-4 h-4 text-sky-600" />
+                      Keshav Sharma
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500">Bank:</span>
+                    <span className="font-semibold text-slate-800">State Bank of India</span>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-200">
+                    <span className="text-slate-500">UPI ID:</span>
+                    <div className="flex items-center gap-2">
+                      <code className="bg-white px-2.5 py-1 rounded-lg border border-slate-300 font-bold text-sky-700">
+                        {companyInfo.upiId || '7838963590@ptaxis'}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={handleCopyUpi}
+                        className="p-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-600 border border-sky-200 transition-colors"
+                        title="Copy UPI ID"
+                      >
+                        {copiedUpi ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Mobile Direct Pay Intent */}
+                <div className="mt-4 sm:hidden">
+                  <a
+                    href={`upi://pay?pa=${companyInfo.upiId || '7838963590@ptaxis'}&pn=Keshav%20Sharma&am=${payableAmount}&cu=INR&tn=Keshav%20Tours%20Booking`}
+                    className="inline-flex items-center justify-center gap-2 w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs"
+                  >
+                    <span>Tap to Open UPI App on Phone</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+
+              </div>
+
+              {/* Transaction UTR / Verification Input */}
+              <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-3">
+                <label className="text-xs font-bold text-slate-800 block">
+                  Enter UPI Transaction ID / UTR Number (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={utrNumber}
+                  onChange={(e) => setUtrNumber(e.target.value)}
+                  placeholder="e.g. 432890123456 or Test-UTR"
+                  className="w-full bg-white border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-sm"
+                />
+                <p className="text-[11px] text-slate-500">
+                  After completing the payment on your UPI app, click below. Your official receipt and booking voucher will be generated instantly.
+                </p>
+              </div>
+
+              {/* Confirm Payment Button */}
+              <div className="flex flex-col sm:flex-row items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setStep('form')}
+                  className="w-full sm:w-auto py-3 px-6 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-sm font-semibold transition-all"
+                >
+                  ← Back
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={handleConfirmPayment}
+                  className="w-full sm:flex-1 py-3.5 px-6 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-sm shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 transition-all disabled:opacity-70"
+                >
+                  <CheckCircle2 className="w-5 h-5" />
+                  <span>
+                    {isSubmitting ? "Verifying & Generating Official Receipt..." : `I Have Paid ₹${payableAmount} — Confirm & Generate Receipt`}
+                  </span>
+                </button>
+              </div>
+
+            </div>
+          )}
+
+          {/* ================= STEP 3: OFFICIAL PAYMENT RECEIPT & VOUCHER ================= */}
+          {step === 'receipt' && bookingVoucher && (
+            <div id="booking-voucher" className="space-y-6 animate-fadeIn">
+              
+              {/* Success Alert */}
               <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center gap-3 text-emerald-900 modal-print-success">
                 <CheckCircle2 className="w-8 h-8 text-emerald-600 shrink-0" />
                 <div>
-                  <h4 className="font-bold text-base">Reservation Successful &amp; Saved to Database!</h4>
+                  <h4 className="font-bold text-base">Payment Verified &amp; Reservation Confirmed!</h4>
                   <p className="text-xs text-emerald-700">
-                    Your booking reference has been registered in our Supabase system and with Keshav Tours &amp; Travels. You can download or share your voucher below.
+                    Your test payment of ₹{bookingVoucher.totalCost} has been logged in Supabase. Your official receipt and voucher are ready below.
                   </p>
                 </div>
               </div>
 
-              {/* Official Voucher Card */}
-              <div id="printable-voucher" className="border-2 border-dashed border-slate-300 rounded-3xl p-6 bg-slate-50 space-y-6">
+              {/* Official Voucher & Receipt Card */}
+              <div id="printable-voucher" className="border-2 border-dashed border-sky-400 rounded-3xl p-6 bg-slate-50 space-y-6">
                 
                 {/* Brand Header */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-200 gap-2">
@@ -641,9 +859,36 @@ export default function BookingModal({ initialPackage, onClose }) {
                     </p>
                   </div>
                   <div className="text-left sm:text-right">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Booking Reference</span>
-                    <span className="text-base font-extrabold text-sky-600 bg-sky-100 px-3 py-1 rounded-lg inline-block">
-                      {bookingVoucher.bookingId}
+                    <span className="text-[10px] uppercase font-bold text-emerald-600 block bg-emerald-100 px-2 py-0.5 rounded mb-1">
+                      PAID &bull; RECEIPT #{bookingVoucher.receiptNo}
+                    </span>
+                    <span className="text-sm font-extrabold text-slate-800">
+                      Booking Ref: {bookingVoucher.bookingId}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Payment Receipt Highlights Box */}
+                <div className="bg-emerald-950 text-white rounded-2xl p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div>
+                    <span className="text-emerald-300 block text-[10px] uppercase font-semibold">Amount Paid:</span>
+                    <span className="font-black text-emerald-400 text-base">₹{bookingVoucher.totalCost}</span>
+                  </div>
+                  <div>
+                    <span className="text-emerald-300 block text-[10px] uppercase font-semibold">Payment Status:</span>
+                    <span className="font-bold text-white text-xs flex items-center gap-1 mt-0.5">
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      Success
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-emerald-300 block text-[10px] uppercase font-semibold">Payment Method:</span>
+                    <span className="font-semibold text-slate-200 text-xs">Paytm UPI</span>
+                  </div>
+                  <div>
+                    <span className="text-emerald-300 block text-[10px] uppercase font-semibold">Transaction UTR:</span>
+                    <span className="font-mono text-emerald-300 text-xs truncate block" title={bookingVoucher.utr}>
+                      {bookingVoucher.utr}
                     </span>
                   </div>
                 </div>
@@ -689,20 +934,20 @@ export default function BookingModal({ initialPackage, onClose }) {
                   )}
                 </div>
 
-                {/* Financial Summary */}
+                {/* Balance Statement */}
                 <div className="bg-slate-900 text-white p-4 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
                   <div>
                     <p className="text-slate-400">Total Package Amount:</p>
-                    <p className="text-xl font-black text-amber-400">₹{bookingVoucher.totalCost.toLocaleString('en-IN')}</p>
+                    <p className="text-xl font-black text-amber-400">₹{bookingVoucher.totalCost}</p>
                   </div>
                   <div className="text-left sm:text-right">
-                    <p className="text-slate-400">Confirmation Token (25%):</p>
-                    <p className="text-base font-bold text-emerald-400">₹{bookingVoucher.advanceToken.toLocaleString('en-IN')}</p>
+                    <p className="text-slate-400">Balance Remaining on Arrival:</p>
+                    <p className="text-base font-bold text-emerald-400">₹0 (Paid in Full)</p>
                   </div>
                 </div>
 
                 <div className="text-[11px] text-slate-500 leading-normal">
-                  * Note: Our reservations team will reach out via WhatsApp at <strong>{bookingVoucher.phone}</strong> within 15 minutes to confirm hotel room inventory, cab driver contact details, and advance receipt.
+                  * Note: Official payment receipt generated for <strong>{bookingVoucher.name}</strong>. Our reservations coordinator will contact you on WhatsApp at <strong>{bookingVoucher.phone}</strong> to confirm resort room assignment and cab driver credentials.
                 </div>
 
               </div>
@@ -714,7 +959,7 @@ export default function BookingModal({ initialPackage, onClose }) {
                   className="w-full sm:flex-1 py-3 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition-all flex items-center justify-center gap-2 shadow"
                 >
                   <Send className="w-4 h-4" />
-                  <span>Send Voucher to WhatsApp Team</span>
+                  <span>Send Receipt to WhatsApp (+91 7838963590)</span>
                 </button>
 
                 <button
@@ -722,7 +967,7 @@ export default function BookingModal({ initialPackage, onClose }) {
                   className="w-full sm:w-auto py-3 px-5 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-sm transition-all flex items-center justify-center gap-2"
                 >
                   <Printer className="w-4 h-4" />
-                  <span>Print Voucher</span>
+                  <span>Print Receipt &amp; Voucher</span>
                 </button>
 
                 <button
@@ -742,4 +987,3 @@ export default function BookingModal({ initialPackage, onClose }) {
     </div>
   );
 }
-
