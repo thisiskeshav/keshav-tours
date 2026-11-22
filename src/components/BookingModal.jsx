@@ -733,12 +733,32 @@ export default function BookingModal({ initialPackage, onClose }) {
                 </p>
 
                 {/* QR Code Container */}
-                <div className="max-w-[240px] mx-auto bg-slate-50 p-3 rounded-2xl border-2 border-slate-200 shadow-inner mb-4">
+                <div className="max-w-[260px] mx-auto bg-white p-4 rounded-2xl border-2 border-slate-200 shadow-md mb-4 flex flex-col items-center">
+                  <div className="flex items-center justify-between w-full pb-2 mb-2 border-b border-slate-100 text-[11px] font-bold text-slate-700">
+                    <span className="flex items-center gap-1 text-sky-600">
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                      Official UPI Merchant
+                    </span>
+                    <span className="text-[10px] bg-sky-100 text-sky-800 px-2 py-0.5 rounded font-mono font-bold">
+                      ₹{payableAmount}
+                    </span>
+                  </div>
+                  
                   <img
-                    src="/images/keshav-upi-qr.jpg"
+                    src="/images/keshav-upi-qr.png"
                     alt="Keshav Sharma Paytm UPI QR Code"
-                    className="w-full h-auto rounded-xl object-contain shadow-sm"
+                    className="w-48 h-48 rounded-lg object-contain shadow-sm bg-white"
                   />
+
+                  <div className="pt-2.5 mt-2 border-t border-slate-100 text-[10px] text-slate-500 font-medium flex items-center justify-center gap-2">
+                    <span>Paytm</span>
+                    <span>&bull;</span>
+                    <span>Google Pay</span>
+                    <span>&bull;</span>
+                    <span>PhonePe</span>
+                    <span>&bull;</span>
+                    <span>BHIM</span>
+                  </div>
                 </div>
 
                 {/* Verified Merchant & UPI Details */}
