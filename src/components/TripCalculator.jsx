@@ -17,30 +17,28 @@ export default function TripCalculator({ onBookCustomTrip }) {
 
   // Calculate live dynamic estimated cost
   const baseRatePerPersonPerDay = {
-    'Standard': 1,
-    'Deluxe': 1.5,
-    'Luxury': 2
+    'Standard': 2200,
+    'Deluxe': 3100,
+    'Luxury': 4800
   }[stayCategory];
 
   const vehicleCostPerDay = {
-    'Sedan': 1,
-    'Innova': 1.5,
-    'Tempo': 2
+    'Sedan': 2400,
+    'Innova': 3600,
+    'Tempo': 5500
   }[vehicle];
 
-  const destMultiplier = destination === 'Kashmir' ? 1.1 : (destination === 'Combined' ? 1.2 : 1.0);
+  const destMultiplier = destination === 'Kashmir' ? 1.15 : (destination === 'Combined' ? 1.25 : 1.0);
 
-  const totalStayCost = (adults * baseRatePerPersonPerDay + children * (baseRatePerPersonPerDay * 0.5)) * destMultiplier;
-  const totalVehicleCost = vehicleCostPerDay * Math.min(days, 3);
+  const totalStayCost = (adults * baseRatePerPersonPerDay + children * (baseRatePerPersonPerDay * 0.5)) * days * destMultiplier;
+  const totalVehicleCost = vehicleCostPerDay * days;
   
   let addonCost = 0;
-  if (addons.honeymoon) addonCost += 2;
-  if (addons.gondola) addonCost += 2;
-  if (addons.rafting) addonCost += 1;
+  if (addons.honeymoon) addonCost += 2500;
+  if (addons.gondola) addonCost += 2000 * (adults + children);
+  if (addons.rafting) addonCost += 1200 * adults;
 
-  const rawTotal = Math.round(totalStayCost + totalVehicleCost + addonCost);
-  // Guarantee test total stays strictly under ₹20
-  const grandTotal = Math.min(19, Math.max(10, rawTotal));
+  const grandTotal = Math.round(totalStayCost + totalVehicleCost + addonCost);
   const perPersonCost = Math.round(grandTotal / (adults + (children > 0 ? children * 0.5 : 0)));
 
   const handleCustomBooking = () => {

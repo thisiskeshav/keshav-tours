@@ -113,10 +113,10 @@ export default function SearchFilterBar({
               onChange={(e) => setSelectedPriceRange && setSelectedPriceRange(e.target.value)}
               className="w-full bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 transition-all cursor-pointer"
             >
-              <option value="All">All Budgets (Under ₹20)</option>
-              <option value="under-12">Under ₹12</option>
-              <option value="12-15">₹12 - ₹15</option>
-              <option value="15-20">₹15 - ₹20</option>
+              <option value="All">All Budgets (Under ₹10k)</option>
+              <option value="under-6000">Under ₹6,000</option>
+              <option value="6000-8000">₹6,000 - ₹8,000</option>
+              <option value="8000-10000">₹8,000 - ₹10,000</option>
             </select>
           </div>
 

@@ -40,9 +40,9 @@ export default function PackagesSection({
 
     // Price range filter
     if (priceFilter && priceFilter !== 'All') {
-      if ((priceFilter === 'under-6000' || priceFilter === 'under-12') && pkg.price >= 12) return false;
-      if ((priceFilter === '6000-8000' || priceFilter === '12-15') && (pkg.price < 12 || pkg.price > 15)) return false;
-      if ((priceFilter === '8000-10000' || priceFilter === '15-20') && (pkg.price < 15 || pkg.price > 20)) return false;
+      if (priceFilter === 'under-6000' && pkg.price >= 6000) return false;
+      if (priceFilter === '6000-8000' && (pkg.price < 6000 || pkg.price > 8000)) return false;
+      if (priceFilter === '8000-10000' && (pkg.price < 8000 || pkg.price > 10000)) return false;
     }
 
     return true;
@@ -98,10 +98,10 @@ export default function PackagesSection({
 
             <div className="flex flex-wrap items-center justify-center gap-1.5 w-full sm:w-auto">
               {[
-                { id: 'All', label: 'All Plans (≤₹20)' },
-                { id: 'under-12', label: 'Under ₹12' },
-                { id: '12-15', label: '₹12 - ₹15' },
-                { id: '15-20', label: '₹15 - ₹20' }
+                { id: 'All', label: 'All Budgets (≤₹10k)' },
+                { id: 'under-6000', label: 'Under ₹6,000' },
+                { id: '6000-8000', label: '₹6k - ₹8k' },
+                { id: '8000-10000', label: '₹8k - ₹10k' }
               ].map(pTab => (
                 <button
                   key={pTab.id}

@@ -44,14 +44,15 @@ export default function BookingModal({ initialPackage, onClose }) {
     ? initialPackage
     : (packagesData.find(p => p.id === selectedPkgId) || packagesData[0]);
 
-  const packagePricePerPerson = currentPkg.price || currentPkg.perPersonCost || 15;
-  // Calculate total cost (prices are configured under ₹20 for payment testing)
+  const packagePricePerPerson = currentPkg.price || currentPkg.perPersonCost || 8999;
+  // Calculate total package cost
   const totalCost = selectedPkgId === 'custom' && isCustomPackage
     ? initialPackage.calculatedTotal 
-    : Math.round((adults * packagePricePerPerson) + (children * (packagePricePerPerson * 0.5)));
+    : Math.round((adults * packagePricePerPerson) + (children * (packagePricePerPerson * 0.6)));
 
-  // Advance token or full payment (in test mode, paying total cost)
-  const payableAmount = totalCost;
+  // 25% Advance booking token to lock hotel & cab reservation; balance 75% on arrival
+  const advanceToken = Math.round(totalCost * 0.25);
+  const payableAmount = advanceToken;
 
   // Step 1: Proceed from Details Form to Payment Screen
   const handleProceedToPayment = (e) => {
@@ -95,7 +96,7 @@ export default function BookingModal({ initialPackage, onClose }) {
       receiptNo,
       utr: confirmedUtr,
       paymentMethod: `Paytm UPI (${companyInfo.upiId})`,
-      paymentStatus: 'PAID & CONFIRMED',
+      paymentStatus: 'ADVANCE PAID & CONFIRMED (25%)',
       amountPaid: payableAmount,
       paidAt: currentDateTime,
       name: travelerName,
@@ -113,6 +114,7 @@ export default function BookingModal({ initialPackage, onClose }) {
       specialNotes: specialNotes ? `${specialNotes} | Payment UTR: ${confirmedUtr}` : `Payment UTR: ${confirmedUtr}`,
       totalCost,
       advanceToken: payableAmount,
+      balanceDue: totalCost - payableAmount,
       createdAt: currentDate
     };
 
@@ -128,16 +130,18 @@ export default function BookingModal({ initialPackage, onClose }) {
   const handleShareToWhatsApp = () => {
     if (!bookingVoucher) return;
     const msg = encodeURIComponent(
-      `*KESHAV TOURS & TRAVELS - PAYMENT RECEIPT & RESERVATION*\n\n` +
+      `*KESHAV TOURS & TRAVELS - ADVANCE PAYMENT RECEIPT & RESERVATION*\n\n` +
       `*Receipt No:* ${bookingVoucher.receiptNo}\n` +
       `*Booking ID:* ${bookingVoucher.bookingId}\n` +
-      `*Payment Status:* PAID (₹${bookingVoucher.amountPaid})\n` +
+      `*25% Advance Paid Online:* ₹${bookingVoucher.advanceToken.toLocaleString('en-IN')}\n` +
+      `*Total Package Cost:* ₹${bookingVoucher.totalCost.toLocaleString('en-IN')}\n` +
+      `*Balance Due on Arrival:* ₹${(bookingVoucher.totalCost - bookingVoucher.advanceToken).toLocaleString('en-IN')}\n` +
       `*UPI Transaction / UTR:* ${bookingVoucher.utr}\n` +
       `*Paid To:* Keshav Sharma (${companyInfo.upiId})\n\n` +
       `*Traveler:* ${bookingVoucher.name} (${bookingVoucher.phone})\n` +
       `*Package:* ${bookingVoucher.packageTitle} (${bookingVoucher.duration})\n` +
       `*Travel Date:* ${bookingVoucher.date}\n` +
-      `*Guests:* ${bookingVoucher.adults} Adults, ${bookingVoucher.children} Children\n` +
+      `*Guests:* ${bookingVoucher.adults} Adults${bookingVoucher.children > 0 ? `, ${bookingVoucher.children} Children` : ''}\n` +
       `*Dedicated Cab:* ${bookingVoucher.vehicle}\n` +
       `*Meal Preference:* ${bookingVoucher.mealPlan}\n\n` +
       `Please verify my payment receipt and confirm hotel room & cab driver details!`
@@ -353,7 +357,7 @@ export default function BookingModal({ initialPackage, onClose }) {
             </div>
             <div class="badge-box">
               <div class="badge-title">Official Status</div>
-              <div class="badge-val">PAID &amp; VERIFIED</div>
+              <div class="badge-val">ADVANCE CONFIRMED (25%)</div>
             </div>
           </div>
 
@@ -371,8 +375,8 @@ export default function BookingModal({ initialPackage, onClose }) {
               <strong>${bookingVoucher.utr}</strong>
             </div>
             <div class="receipt-col" style="text-align: right;">
-              Amount Paid:
-              <strong style="color: #4ade80;">₹${bookingVoucher.totalCost}</strong>
+              Advance Paid:
+              <strong style="color: #4ade80;">₹${bookingVoucher.advanceToken.toLocaleString('en-IN')}</strong>
             </div>
           </div>
 
@@ -412,7 +416,8 @@ export default function BookingModal({ initialPackage, onClose }) {
           <div class="financials">
             <div>
               <div style="font-size: 11px; color: #166534; font-weight: 600;">Total Package Amount:</div>
-              <div class="financials-total">₹${bookingVoucher.totalCost} (PAID IN FULL)</div>
+              <div class="financials-total">₹${bookingVoucher.totalCost.toLocaleString('en-IN')}</div>
+              <div style="font-size: 10px; color: #15803d; margin-top: 2px;">Advance Paid (25%): ₹${bookingVoucher.advanceToken.toLocaleString('en-IN')} | Due on Arrival (75%): ₹${(bookingVoucher.totalCost - bookingVoucher.advanceToken).toLocaleString('en-IN')}</div>
             </div>
             <div style="text-align: right;">
               <div style="font-size: 11px; color: #166534; font-weight: 600;">Payment Mode:</div>
@@ -421,7 +426,7 @@ export default function BookingModal({ initialPackage, onClose }) {
           </div>
 
           <div class="note">
-            * <strong>Payment Receipt Notice:</strong> Payment of ₹${bookingVoucher.totalCost} received successfully by Keshav Tours and Travels. Your hotel room inventory and dedicated mountain cab driver will be confirmed via WhatsApp at <strong>+91 ${companyInfo.phone}</strong>.
+            * <strong>Payment Receipt Notice:</strong> Advance token of ₹${bookingVoucher.advanceToken.toLocaleString('en-IN')} received successfully by Keshav Tours and Travels. Balance of ₹${(bookingVoucher.totalCost - bookingVoucher.advanceToken).toLocaleString('en-IN')} is payable on arrival. Your hotel room inventory and dedicated mountain cab driver will be confirmed via WhatsApp at <strong>+91 ${companyInfo.phone}</strong>.
           </div>
 
           <div class="footer-contacts">
@@ -650,19 +655,19 @@ export default function BookingModal({ initialPackage, onClose }) {
               {/* Cost Summary Box */}
               <div className="bg-slate-900 text-white rounded-2xl p-5 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div>
-                  <div className="text-xs text-slate-400">Total Package Amount (Test Mode):</div>
+                  <div className="text-xs text-slate-400">Total Package Amount:</div>
                   <div className="text-2xl font-black text-amber-400">
-                    ₹{totalCost}
+                    ₹{totalCost.toLocaleString('en-IN')}
                   </div>
                   <div className="text-[11px] text-slate-400 mt-0.5">
-                    Includes hotels, meals, dedicated cab, and 24/7 mountain assistance.
+                    Includes hotels, meals, dedicated cab, and 24/7 mountain assistance. Remaining 75% on arrival.
                   </div>
                 </div>
 
                 <div className="text-right shrink-0">
-                  <div className="text-xs text-slate-400">Payable Now via QR:</div>
+                  <div className="text-xs text-slate-400">Payable Advance Token (25%):</div>
                   <div className="text-xl font-bold text-emerald-400">
-                    ₹{payableAmount}
+                    ₹{payableAmount.toLocaleString('en-IN')}
                   </div>
                 </div>
               </div>
@@ -680,7 +685,7 @@ export default function BookingModal({ initialPackage, onClose }) {
                   type="submit"
                   className="w-full sm:w-auto py-3 px-8 rounded-xl bg-gradient-to-r from-sky-500 to-sky-600 hover:from-sky-400 hover:to-sky-500 text-white font-bold text-sm shadow-lg shadow-sky-500/25 flex items-center justify-center gap-2 transition-all"
                 >
-                  <span>Proceed to Payment (₹{payableAmount})</span>
+                  <span>Proceed to Payment (₹{payableAmount.toLocaleString('en-IN')})</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -711,8 +716,9 @@ export default function BookingModal({ initialPackage, onClose }) {
                   </span>
                 </div>
                 <div className="sm:text-right shrink-0">
-                  <span className="text-slate-500 block">Total Amount to Pay:</span>
-                  <span className="text-2xl font-black text-sky-600">₹{payableAmount}</span>
+                  <span className="text-slate-500 block">25% Advance Token:</span>
+                  <span className="text-2xl font-black text-sky-600">₹{payableAmount.toLocaleString('en-IN')}</span>
+                  <span className="text-[10px] text-slate-400 block">Total: ₹{totalCost.toLocaleString('en-IN')}</span>
                 </div>
               </div>
 
@@ -722,14 +728,14 @@ export default function BookingModal({ initialPackage, onClose }) {
                 {/* Header Banner */}
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-100 text-sky-800 text-xs font-bold mb-4">
                   <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Scan to Pay with Any UPI App</span>
+                  <span>Scan to Pay 25% Advance Token</span>
                 </div>
 
                 <h4 className="text-lg font-black text-slate-900 mb-1">
                   Paytm / PhonePe / Google Pay / BHIM
                 </h4>
                 <p className="text-xs text-slate-500 mb-5">
-                  Scan this QR code using your mobile UPI app to pay the test token of <strong>₹{payableAmount}</strong>
+                  Scan this QR code using your mobile UPI app to pay the confirmation advance token of <strong>₹{payableAmount.toLocaleString('en-IN')}</strong> (remaining 75% on arrival)
                 </p>
 
                 {/* QR Code Container */}
@@ -740,7 +746,7 @@ export default function BookingModal({ initialPackage, onClose }) {
                       Official UPI Merchant
                     </span>
                     <span className="text-[10px] bg-sky-100 text-sky-800 px-2 py-0.5 rounded font-mono font-bold">
-                      ₹{payableAmount}
+                      ₹{payableAmount.toLocaleString('en-IN')}
                     </span>
                   </div>
                   
@@ -842,7 +848,7 @@ export default function BookingModal({ initialPackage, onClose }) {
                 >
                   <CheckCircle2 className="w-5 h-5" />
                   <span>
-                    {isSubmitting ? "Verifying & Generating Official Receipt..." : `I Have Paid ₹${payableAmount} — Confirm & Generate Receipt`}
+                    {isSubmitting ? "Verifying & Generating Official Receipt..." : `I Have Paid ₹${payableAmount.toLocaleString('en-IN')} — Confirm & Generate Receipt`}
                   </span>
                 </button>
               </div>
@@ -858,9 +864,9 @@ export default function BookingModal({ initialPackage, onClose }) {
               <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center gap-3 text-emerald-900 modal-print-success">
                 <CheckCircle2 className="w-8 h-8 text-emerald-600 shrink-0" />
                 <div>
-                  <h4 className="font-bold text-base">Payment Verified &amp; Reservation Confirmed!</h4>
+                  <h4 className="font-bold text-base">Advance Payment Verified &amp; Reservation Confirmed!</h4>
                   <p className="text-xs text-emerald-700">
-                    Your test payment of ₹{bookingVoucher.totalCost} has been logged in Supabase. Your official receipt and voucher are ready below.
+                    Your advance token payment of ₹{bookingVoucher.advanceToken.toLocaleString('en-IN')} has been logged in Supabase. Your official receipt and voucher are ready below.
                   </p>
                 </div>
               </div>
@@ -880,7 +886,7 @@ export default function BookingModal({ initialPackage, onClose }) {
                   </div>
                   <div className="text-left sm:text-right">
                     <span className="text-[10px] uppercase font-bold text-emerald-600 block bg-emerald-100 px-2 py-0.5 rounded mb-1">
-                      PAID &bull; RECEIPT #{bookingVoucher.receiptNo}
+                      ADVANCE PAID &bull; RECEIPT #{bookingVoucher.receiptNo}
                     </span>
                     <span className="text-sm font-extrabold text-slate-800">
                       Booking Ref: {bookingVoucher.bookingId}
@@ -891,14 +897,14 @@ export default function BookingModal({ initialPackage, onClose }) {
                 {/* Payment Receipt Highlights Box */}
                 <div className="bg-emerald-950 text-white rounded-2xl p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                   <div>
-                    <span className="text-emerald-300 block text-[10px] uppercase font-semibold">Amount Paid:</span>
-                    <span className="font-black text-emerald-400 text-base">₹{bookingVoucher.totalCost}</span>
+                    <span className="text-emerald-300 block text-[10px] uppercase font-semibold">Advance Paid (25%):</span>
+                    <span className="font-black text-emerald-400 text-base">₹{bookingVoucher.advanceToken.toLocaleString('en-IN')}</span>
                   </div>
                   <div>
-                    <span className="text-emerald-300 block text-[10px] uppercase font-semibold">Payment Status:</span>
+                    <span className="text-emerald-300 block text-[10px] uppercase font-semibold">Booking Status:</span>
                     <span className="font-bold text-white text-xs flex items-center gap-1 mt-0.5">
                       <Check className="w-3.5 h-3.5 text-emerald-400" />
-                      Success
+                      Confirmed
                     </span>
                   </div>
                   <div>
@@ -958,16 +964,17 @@ export default function BookingModal({ initialPackage, onClose }) {
                 <div className="bg-slate-900 text-white p-4 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
                   <div>
                     <p className="text-slate-400">Total Package Amount:</p>
-                    <p className="text-xl font-black text-amber-400">₹{bookingVoucher.totalCost}</p>
+                    <p className="text-xl font-black text-amber-400">₹{bookingVoucher.totalCost.toLocaleString('en-IN')}</p>
+                    <p className="text-[11px] text-emerald-400">Advance Paid: ₹{bookingVoucher.advanceToken.toLocaleString('en-IN')}</p>
                   </div>
                   <div className="text-left sm:text-right">
-                    <p className="text-slate-400">Balance Remaining on Arrival:</p>
-                    <p className="text-base font-bold text-emerald-400">₹0 (Paid in Full)</p>
+                    <p className="text-slate-400">Balance Remaining on Arrival (75%):</p>
+                    <p className="text-base font-bold text-sky-400">₹{(bookingVoucher.totalCost - bookingVoucher.advanceToken).toLocaleString('en-IN')}</p>
                   </div>
                 </div>
 
                 <div className="text-[11px] text-slate-500 leading-normal">
-                  * Note: Official payment receipt generated for <strong>{bookingVoucher.name}</strong>. Our reservations coordinator will contact you on WhatsApp at <strong>{bookingVoucher.phone}</strong> to confirm resort room assignment and cab driver credentials.
+                  * Note: Official payment receipt generated for <strong>{bookingVoucher.name}</strong>. Balance of ₹{(bookingVoucher.totalCost - bookingVoucher.advanceToken).toLocaleString('en-IN')} is payable upon arrival. Our reservations coordinator will contact you on WhatsApp at <strong>{bookingVoucher.phone}</strong> to confirm resort room assignment and cab driver credentials.
                 </div>
 
               </div>

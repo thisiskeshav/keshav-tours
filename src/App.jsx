@@ -206,7 +206,7 @@ export default function App() {
                 onClick={() => navigateTo('packages')}
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-sky-500 text-white font-semibold text-sm hover:bg-sky-600 transition-colors shadow-md hover:shadow-lg"
               >
-                <span>Explore All Handcrafted Packages (Special ₹10 - ₹20 Test Pricing)</span>
+                <span>Explore All Handcrafted Packages under ₹10,000</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -282,8 +282,8 @@ export default function App() {
           <div className="animate-fadeIn">
             <PageHeader
               title="Handcrafted Tour Packages"
-              subtitle="Special Test Mode: All-inclusive mountain packages under ₹20 with live UPI payment & instant receipt generation."
-              badge="Special Test Pricing"
+              subtitle="All-inclusive mountain holiday packages under ₹10,000 with premium stays, sanitized private transfers, and guided sightseeing."
+              badge="Best Value Himalayan Packages"
               breadcrumb="Tour Packages"
               onNavigate={navigateTo}
             />
@@ -355,7 +355,7 @@ export default function App() {
                     </div>
                     <h4 className="text-lg font-bold text-slate-900 mb-2">Transparent Budget Pricing</h4>
                     <p className="text-slate-600 text-sm leading-relaxed">
-                      Every package is crafted with transparent pricing, zero hidden charges, and instant UPI payment receipt generation.
+                      Every package is crafted under ₹10,000 with zero hidden charges, transparent toll/permit coverage, and complimentary breakfast.
                     </p>
                   </div>
 
